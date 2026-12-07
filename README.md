@@ -83,3 +83,6 @@ bin\Release\mrdp.exe --selftest   # 无界面：加密 + DB + 代理握手自检
 - **不校验服务器证书**：`AuthenticationLevel=0`。ActiveX 控件不暴露证书回调，要做 TOFU 需启动器在派生会话前
   自行预连接 TLS 探测拿指纹（暂未做）。在不可信网络上存在中间人风险。
 - 走代理时 NLA 的 SPN 变成 `TERMSRV/127.0.0.1`（Kerberos 退 NTLM），服务器重定向会绕过代理，见 `避坑.md` #26。
+
+## 许可证
+[MIT](LICENSE)。`lib/sqlite3.dll` 为 SQLite 官方构建，SQLite 属公有领域（public domain）。

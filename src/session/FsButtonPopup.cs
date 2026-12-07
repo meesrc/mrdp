@@ -51,16 +51,48 @@ namespace Mrdp.Session
             if (ms == _latencyMs) return;
             _latencyMs = ms;
             SetTip(IsFullscreen);
-            if (IsFullscreen) Invalidate();
+            Invalidate();
         }
 
-        // ≤100ms green, ≤300ms amber, slower red.
-        private static Color LatencyColor(int ms)
+        // ≤100ms green, ≤300ms amber, slower red. The bright set is for dark backgrounds (the blue disc, a dark
+        // title bar); on a light title bar those are nearly invisible, so the same three hues come darker.
+        private static Color LatencyColor(int ms, bool onDark = true)
         {
-            if (ms <= 100) return Color.FromArgb(0x4A, 0xDE, 0x80);
-            if (ms <= 300) return Color.FromArgb(0xFA, 0xCC, 0x15);
-            return Color.FromArgb(0xF8, 0x71, 0x71);
+            if (ms <= 100) return onDark ? Color.FromArgb(0x4A, 0xDE, 0x80) : Color.FromArgb(0x15, 0x80, 0x3D);
+            if (ms <= 300) return onDark ? Color.FromArgb(0xFA, 0xCC, 0x15) : Color.FromArgb(0xB4, 0x8A, 0x04);
+            return onDark ? Color.FromArgb(0xF8, 0x71, 0x71) : Color.FromArgb(0xDC, 0x26, 0x26);
         }
+
+        // ── Windowed mode: "35ms" in front of (left of) the caption button ──
+        // The popup is widened to the LEFT by this label strip (SessionForm adds WindowedLabelWidth to the slot
+        // it computes); the button keeps the rightmost caption-button-sized part. The strip is display-only: no
+        // hover, no click. Its width is fixed to fit "999ms" so the button never shifts as the number changes.
+        private Font _captionFont;
+        private float _captionFontScale;
+        private Font CaptionFontFor(float f)
+        {
+            if (_captionFont == null || _captionFontScale != f)
+            {
+                if (_captionFont != null) _captionFont.Dispose();
+                _captionFont = new Font("Segoe UI", 12f * f, FontStyle.Bold, GraphicsUnit.Pixel);   // title-bar text size
+                _captionFontScale = f;
+            }
+            return _captionFont;
+        }
+
+        private const TextFormatFlags LabelFlags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
+
+        // 0 when there's nothing to show (no reading yet) → the popup is exactly the caption button.
+        public int WindowedLabelWidth(float f)
+        {
+            if (_latencyMs < 0) return 0;
+            return TextRenderer.MeasureText("999ms", CaptionFontFor(f), Size.Empty, LabelFlags).Width + (int)(8 * f);
+        }
+
+        private float OwnerScale() { return _owner != null && !_owner.IsDisposed ? _owner.DpiScale() : Dpi(); }
+
+        // Windowed: is a client-x inside the button part (not the latency strip)?
+        private bool InButton(int x) { return IsFullscreen || x >= WindowedLabelWidth(OwnerScale()); }
 
         private const int WS_EX_NOACTIVATE = 0x08000000;
         private const int WS_EX_TOOLWINDOW = 0x00000080;
@@ -89,7 +121,7 @@ namespace Mrdp.Session
             _tip = new ToolTip { InitialDelay = 350, ShowAlways = true };
             SetTip(false);
 
-            MouseEnter += (s, e) => { _hover = true; Invalidate(); };
+            MouseEnter += (s, e) => { _hover = InButton(PointToClient(Control.MousePosition).X); Invalidate(); };
             // Keep _pressed across MouseLeave: a captured fullscreen drag moves the pointer off this tiny pill.
             MouseLeave += (s, e) => { _hover = false; Invalidate(); };
             MouseDown += OnButtonMouseDown;
@@ -102,6 +134,7 @@ namespace Mrdp.Session
         private void OnButtonMouseDown(object s, MouseEventArgs e)
         {
             if (e.Button != MouseButtons.Left) return;
+            if (!InButton(e.X)) return;   // windowed latency strip: display only
             _pressed = true;
             _dragging = false;
             _pressTick = Environment.TickCount;
@@ -113,7 +146,14 @@ namespace Mrdp.Session
 
         private void OnButtonMouseMove(object s, MouseEventArgs e)
         {
-            if (!_pressed || !IsFullscreen) return;
+            if (!IsFullscreen)
+            {
+                // Windowed: hover highlight only over the button part, not the latency strip.
+                bool h = InButton(e.X);
+                if (h != _hover) { _hover = h; Invalidate(); }
+                return;
+            }
+            if (!_pressed) return;
             int dx = Control.MousePosition.X - _dragStartMouseX;
             int dy = Control.MousePosition.Y - _dragStartMouseY;
             int thr = (int)(3 * Dpi());
@@ -158,10 +198,10 @@ namespace Mrdp.Session
                 }
                 // else: press-and-hold (no movement, long press) → do nothing, stay in fullscreen.
             }
-            else
+            else if (InButton(e.X) && e.Y >= 0 && e.Y < Height)
             {
                 _owner.ToggleFullscreenExternal();   // windowed caption button: a click enters fullscreen
-            }
+            }                                        // (released off the button / over the strip → no toggle)
         }
 
         public float Dpi() { using (var g = CreateGraphics()) return g.DpiX / 96f; }
@@ -271,7 +311,7 @@ namespace Mrdp.Session
             string name = _owner != null ? _owner.Text : "";
             string prefix = string.IsNullOrEmpty(name) ? "" : name + "-";
             string tip = prefix + (fullscreen ? "退出无边框全屏" : "切换无边框全屏");
-            if (fullscreen && _latencyMs >= 0) tip += "\n会话延迟 " + Math.Min(_latencyMs, 999) + " ms";
+            if (_latencyMs >= 0) tip += "\n会话延迟 " + Math.Min(_latencyMs, 999) + " ms";
             _tip.SetToolTip(this, tip);
         }
 
@@ -302,7 +342,21 @@ namespace Mrdp.Session
                 Color bg = _pressed ? Shade(baseBg, lum, 0.20)
                          : _hover ? Shade(baseBg, lum, 0.10)
                          : baseBg;
-                g.Clear(bg);
+                g.Clear(baseBg);
+                // Latency strip on the left (plain caption colour, never highlighted); the button is the rest.
+                float of = OwnerScale();
+                int lw = Math.Min(WindowedLabelWidth(of), c.Width);
+                if (lw > 0)
+                {
+                    Font lf = CaptionFontFor(of);
+                    string s = Math.Min(_latencyMs, 999) + "ms";
+                    Size z = TextRenderer.MeasureText(g, s, lf, Size.Empty, LabelFlags);
+                    // right-aligned against the button, vertically on the caption's text row (same 1px nudge as the glyph)
+                    var at = new Point(lw - z.Width - (int)(2 * of), cy - z.Height / 2 - (int)(1 * of));
+                    TextRenderer.DrawText(g, s, lf, at, LatencyColor(_latencyMs, lum <= 128), baseBg, LabelFlags);
+                }
+                using (var hb = new SolidBrush(bg)) g.FillRectangle(hb, lw, 0, c.Width - lw, c.Height);
+                cx = lw + (c.Width - lw) / 2;   // glyph centred in the button part
                 // 4-corner "expand" brackets sized to match the system maximize □ exactly: 10px footprint
                 // (9px span + 1px pen). The owner sizes us to span the visible caption, so the glyph centres
                 // on the system glyph row with just a 1px upward nudge. arm 3 keeps clear corner brackets.

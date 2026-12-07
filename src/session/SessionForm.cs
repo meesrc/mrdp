@@ -516,7 +516,11 @@ namespace Mrdp.Session
             // Every event is logged (not just changes): the timestamps show how often the server re-measures.
             Log.Line("network status: rtt=" + ms + "ms quality=" + quality + " bandwidth=" + bandwidth + "kbps");
             _rttMs = ms;
-            if (_fsButton != null && !_fsButton.IsDisposed) _fsButton.SetLatency(ms);
+            if (_fsButton != null && !_fsButton.IsDisposed)
+            {
+                _fsButton.SetLatency(ms);
+                RepositionFsButton();   // first reading → the windowed button grows its latency strip (no-op otherwise)
+            }
         }
 
         private void SessionForm_KeyDown(object sender, KeyEventArgs e)
@@ -651,6 +655,9 @@ namespace Mrdp.Session
                     var sz = new Size((int)(46 * f), (int)(30 * f));
                     target = new Rectangle(PointToScreen(new Point(ClientSize.Width - sz.Width - (int)(6 * f), (int)(6 * f))), sz);
                 }
+                // Session latency ("35ms") sits in front of the button: widen the popup to the LEFT by its strip.
+                int lw = _fsButton.WindowedLabelWidth(f);
+                if (lw > 0) target = new Rectangle(target.X - lw, target.Y, target.Width + lw, target.Height);
             }
             else
             {

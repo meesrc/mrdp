@@ -121,7 +121,12 @@ namespace Mrdp.Session
             _tip = new ToolTip { InitialDelay = 350, ShowAlways = true };
             SetTip(false);
 
-            MouseEnter += (s, e) => { _hover = InButton(PointToClient(Control.MousePosition).X); Invalidate(); };
+            MouseEnter += (s, e) =>
+            {
+                _hover = InButton(PointToClient(Control.MousePosition).X);
+                SetTipActive(_hover || IsFullscreen);
+                Invalidate();
+            };
             // Keep _pressed across MouseLeave: a captured fullscreen drag moves the pointer off this tiny pill.
             MouseLeave += (s, e) => { _hover = false; Invalidate(); };
             MouseDown += OnButtonMouseDown;
@@ -150,7 +155,7 @@ namespace Mrdp.Session
             {
                 // Windowed: hover highlight only over the button part, not the latency strip.
                 bool h = InButton(e.X);
-                if (h != _hover) { _hover = h; Invalidate(); }
+                if (h != _hover) { _hover = h; SetTipActive(h); Invalidate(); }
                 return;
             }
             if (!_pressed) return;
@@ -300,6 +305,7 @@ namespace Mrdp.Session
             // a non-layered window (TransparencyKey = Empty) so Night Light tints it like the title bar — no patch.
             Color wantKey = fullscreen ? Color.Magenta : Color.Empty;
             if (TransparencyKey != wantKey) TransparencyKey = wantKey;
+            if (fullscreen) SetTipActive(true);   // the half-disc has no strip
             SetTip(fullscreen);
             Invalidate();
         }
@@ -314,6 +320,10 @@ namespace Mrdp.Session
             if (_latencyMs >= 0) tip += "\n会话延迟 " + Math.Min(_latencyMs, 999) + " ms";
             _tip.SetToolTip(this, tip);
         }
+
+        // The tooltip belongs to the whole popup; in windowed mode it must stay silent over the latency strip
+        // (it's display-only, so "切换无边框全屏" there would be wrong). Deactivating also hides a shown tip.
+        private void SetTipActive(bool on) { if (_tip.Active != on) _tip.Active = on; }
 
         protected override bool ShowWithoutActivation => true;   // never steal focus from the session
         protected override CreateParams CreateParams

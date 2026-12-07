@@ -52,6 +52,7 @@
   <ItemGroup>
     <Compile Include="src\Program.cs" />
     <Compile Include="src\NativeLibs.cs" />
+    <Compile Include="src\SingleInstance.cs" />
     <Compile Include="src\Log.cs" />
     <Compile Include="src\store\ConnectionRecord.cs" />
     <Compile Include="src\store\ProxyRecord.cs" />

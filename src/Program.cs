@@ -45,6 +45,12 @@ namespace Mrdp
         [STAThread]
         private static int Main(string[] argv)
         {
+            // Only ONE launcher per logon session; a second launch brings the running one forward and exits.
+            // Session children and --selftest are exempt (many RDP windows may be open at once). Checked first,
+            // before any work, so the duplicate exits instantly.
+            bool isLauncher = argv.Length == 0 || (argv[0] != "--session" && argv[0] != "--selftest");
+            if (isLauncher && !SingleInstance.Acquire()) return 0;
+
             // unpack/load embedded sqlite3.dll → single-file portable. Skipped for --session: the session
             // child never opens the DB, so loading the dll there is pure waste (per-session memory + startup).
             if (argv.Length == 0 || argv[0] != "--session")
@@ -86,6 +92,8 @@ namespace Mrdp
                 return SessionForm.Run(sa);
             }
 
+            SingleInstance.Listen();   // answer "come forward" from later launches (unlock gate included)
+
             string dbPath = ResolveDbPath();
             Db db;
             // sqlite3.dll can fail to load (unpack race lost, %LOCALAPPDATA% locked down, …). That surfaces
@@ -126,6 +134,7 @@ namespace Mrdp
 
             Application.Run(new LauncherForm(db));
             db.Dispose();
+            SingleInstance.Release();   // early-return paths above just exit; the OS drops the mutex with the process
             return 0;
         }
     }

@@ -23,7 +23,7 @@ mrdp/
 ├── lib/{x86,x64,arm64}/sqlite3.dll.gz   # SQLite 官方 dll（gzip），编译时内嵌进 exe
 ├── Properties/AssemblyInfo.cs
 └── src/
-    ├── Program.cs NativeLibs.cs Log.cs   # 入口 + --session 调度 + --selftest / 内嵌 dll 释放 / 日志
+    ├── Program.cs NativeLibs.cs SingleInstance.cs Log.cs   # 入口调度 / 内嵌 dll 释放 / 单实例 / 日志
     ├── store/     Crypto BCryptGcm KeySealing Sqlite Db ConnectionRecord ProxyRecord SelfTest
     ├── launcher/  Pal Dialogs LauncherForm   # 卡片式自绘 UI + 各对话框
     └── session/   SessionArgs SessionForm RdpAxHost FsButtonPopup JobObject ProxyRelay ProxyRelayTest
@@ -72,6 +72,7 @@ bin\Release\mrdp.exe --selftest   # 无界面：加密 + DB + 代理握手自检
 
 ## 功能
 - 卡片式启动器：增删改连接、双击连接、按最近使用排序；未存用户/密码时连接前弹框输入（不回写）。
+  启动器只运行一个，重复打开会把已有窗口调到前台；会话窗口可以同时开多个。
 - 连接选项：窗口模式（默认 / 全屏 / 无边框全屏，F11 或标题栏按钮切换）、远端缩放（自适应 / 自动拉伸）、
   色彩深度、禁止剪贴板、连接前执行命令（随会话窗口关闭整棵进程树被结束）。
 - 代理：SOCKS5 / HTTP CONNECT，单连接指定或全局默认；会话内本地回环中转，只接受本进程连接。

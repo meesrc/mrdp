@@ -25,6 +25,7 @@ mrdp/
 └── src/
     ├── Program.cs        # 入口：--session 调度 / --selftest / 解锁门 / 启动器
     ├── NativeLibs.cs     # 内嵌 sqlite3.dll 的释放+加载
+    ├── SingleInstance.cs # 启动器单实例（Local\ 命名互斥 + 广播消息唤起已运行的那个）
     ├── Log.cs            # 追加式日志（默认关闭，见下）
     ├── store/
     │   ├── Crypto.cs           # v2: / obf1$ / pbkdf2 封装 / hex 编解码
@@ -79,6 +80,7 @@ bin\Release\mrdp.exe --selftest   # 无界面加密+DB 自检，期望输出「A
 
 - **DPI**：全程**手动**按 `GetDpiForWindow` 缩放，`AutoScaleMode.None`，**不加 app.config**（保持单文件）。**切勿** 同时开 AutoScale，会双重缩放。
 - **日志**：`Log.Enabled` 默认 **false**，`Log.Line` 是 no-op。通过设置里「启用日志」开关（`app_meta.log_enabled`）开启；启动器开了才会给会话子进程加 `--log`。排查问题前先开开关再连接。
+- **启动器单实例**：每个登录会话只允许一个启动器；再次启动会把已运行的那个（含其打开的对话框/解锁框）调到前台后退出。`--session` / `--selftest` 不参与，会话窗口可以开任意多个、启动器关了也照常运行。
 - **会话子进程不开库**：所有数据经 `--session` 命令行 + `MRDP_SESSION_PASSWORD` env 传入；只有启动器进程碰 SQLite。
 - **命令行拼接**：派生会话进程时字符串参数必须用 `LauncherForm.Q()`（按 CommandLineToArgvW 规则转义，正确处理结尾反斜杠/引号），不要用朴素的 `\"…\"` 包裹。
 - **`IMsRdpExtendedSettings` 必须按 DISPID 调用**，按名调用会静默失败 —— 这是最容易踩的坑。

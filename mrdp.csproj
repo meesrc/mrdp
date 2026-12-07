@@ -1,0 +1,81 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Release</Configuration>
+    <OutputType>WinExe</OutputType>
+    <ProjectGuid>{3D9AD99F-1C2E-4A11-9B0E-1234567890AB}</ProjectGuid>
+    <RootNamespace>Mrdp</RootNamespace>
+    <AssemblyName>mrdp</AssemblyName>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <FileAlignment>512</FileAlignment>
+    <!-- sqlite3.dll and mstscax.dll are loaded in-process as x64 → the exe must be x64. -->
+    <PlatformTarget>x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>icon.ico</ApplicationIcon>
+    <Deterministic>true</Deterministic>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <!-- This machine has the .NET Framework 4.8 RUNTIME but no targeting/reference-assembly pack.
+         Point framework reference resolution at the runtime assemblies so MSBuild (still using the
+         Roslyn compiler, so C# 6+ syntax is fine) can build without installing a developer pack. -->
+    <FrameworkPathOverride>C:\Windows\Microsoft.NET\Framework64\v4.0.30319</FrameworkPathOverride>
+    <TargetFrameworkRootPath>C:\Windows\Microsoft.NET\Framework64\v4.0.30319</TargetFrameworkRootPath>
+  </PropertyGroup>
+
+  <PropertyGroup Condition=" '$(Configuration)' == 'Release' ">
+    <OutputPath>bin\Release\</OutputPath>
+    <Optimize>true</Optimize>
+    <DebugType>pdbonly</DebugType>
+    <DefineConstants>TRACE</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
+    <OutputPath>bin\Debug\</OutputPath>
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Security" />
+    <Reference Include="Microsoft.CSharp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="src\Program.cs" />
+    <Compile Include="src\NativeLibs.cs" />
+    <Compile Include="src\Log.cs" />
+    <Compile Include="src\store\ConnectionRecord.cs" />
+    <Compile Include="src\store\ProxyRecord.cs" />
+    <Compile Include="src\store\BCryptGcm.cs" />
+    <Compile Include="src\store\Crypto.cs" />
+    <Compile Include="src\store\KeySealing.cs" />
+    <Compile Include="src\store\Sqlite.cs" />
+    <Compile Include="src\store\Db.cs" />
+    <Compile Include="src\store\SelfTest.cs" />
+    <Compile Include="src\launcher\Pal.cs" />
+    <Compile Include="src\launcher\Dialogs.cs" />
+    <Compile Include="src\launcher\LauncherForm.cs" />
+    <Compile Include="src\session\SessionArgs.cs" />
+    <Compile Include="src\session\ProxyRelay.cs" />
+    <Compile Include="src\session\ProxyRelayTest.cs" />
+    <Compile Include="src\session\JobObject.cs" />
+    <Compile Include="src\session\RdpAxHost.cs" />
+    <Compile Include="src\session\FsButtonPopup.cs" />
+    <Compile Include="src\session\SessionForm.cs" />
+    <Compile Include="Properties\AssemblyInfo.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="app.manifest" />
+    <!-- Embedded into the exe and unpacked at startup (see NativeLibs.cs) → single-file portable. -->
+    <EmbeddedResource Include="lib\sqlite3.dll" />
+  </ItemGroup>
+
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>

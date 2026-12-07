@@ -1,0 +1,12 @@
+# build output
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# runtime data — the connection DB holds (encrypted) credentials; never commit it
+data/
+*.db
+*.db-journal
+mrdp.log

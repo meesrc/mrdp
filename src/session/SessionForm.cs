@@ -16,6 +16,10 @@ namespace Mrdp.Session
         private const int DISPID_OnConnected = 2;
         private const int DISPID_OnDisconnected = 4;
         private const int DISPID_OnFatalError = 10;
+        // OnNetworkStatusChanged(ULONG qualityLevel, LONG bandwidthKbps, LONG rttMs): the RDP protocol's own
+        // network auto-detect result, measured over THIS session's connection (through the proxy, if any) —
+        // the real session latency, shown in the fullscreen half-disc.
+        private const int DISPID_OnNetworkStatusChanged = 0x20;
 
         private readonly SessionArgs _args;
         private RdpAxHost _host;
@@ -40,6 +44,10 @@ namespace Mrdp.Session
         private int _fsBtnAlong = -1;   // along-edge coordinate (screen px): X when docked top, Y when docked right
         private Action<int> _onDisc, _onFatal;
         private Action _onConn;   // OnConnected takes NO arguments — an Action<int> never gets invoked (arg-count mismatch)
+        // object params: ComEventsHelper DynamicInvokes with the raw VARIANT values, and qualityLevel is a ULONG
+        // (boxed uint) that would not bind to an int parameter.
+        private Action<object, object, object> _onNet;
+        private int _rttMs = -1;                            // last RTT from OnNetworkStatusChanged (-1 = none yet)
         private JobObject _precmdJob;                       // kills the pre-connect command tree on window close/crash
         private System.Diagnostics.Process _precmdProc;
         private ProxyRelay _relay;                          // 代理转发：本地回环监听，RDP 控件连它而不是真实主机
@@ -107,6 +115,7 @@ namespace Mrdp.Session
             // The floating "切换无边框全屏" button. Created last so it floats above everything.
             _fsButton = new FsButtonPopup(this);
             _fsButton.ApplyState(_fullscreen);
+            if (_rttMs >= 0) _fsButton.SetLatency(_rttMs);
             _fsButton.Show(this);
             RepositionFsButton();
         }
@@ -140,6 +149,8 @@ namespace Mrdp.Session
                 ComEventsHelper.Combine(_rdp, IMsTscAxEvents, DISPID_OnConnected, _onConn);
                 ComEventsHelper.Combine(_rdp, IMsTscAxEvents, DISPID_OnDisconnected, _onDisc);
                 ComEventsHelper.Combine(_rdp, IMsTscAxEvents, DISPID_OnFatalError, _onFatal);
+                _onNet = OnRdpNetworkStatus;
+                ComEventsHelper.Combine(_rdp, IMsTscAxEvents, DISPID_OnNetworkStatusChanged, _onNet);
                 Log.Line("events wired");
             }
             catch (Exception ex) { Log.Line("event wiring failed (will rely on polling): " + ex.Message); }
@@ -191,6 +202,11 @@ namespace Mrdp.Session
                 // a gray border. That's why 自适应DPI-off is done via thread DPI virtualization (Program.cs),
                 // not by connecting small and stretching here (ZoomLevel is accepted but has no visual effect).
                 Set("SmartSizing", () => adv.SmartSizing = true);
+                // Network auto-detect (mstsc's default "自动检测连接质量"): the server then measures RTT/bandwidth
+                // over the session and raises OnNetworkStatusChanged → the latency in the fullscreen half-disc.
+                // 7 = CONNECTION_TYPE_AUTODETECT; BandwidthDetection switches the detection itself on.
+                Set("BandwidthDetection", () => adv.BandwidthDetection = true);
+                Set("NetworkConnectionType", () => adv.NetworkConnectionType = 7u);
                 // Keyboard ownership: while the session window is focused, send ALL Windows key combinations
                 // (Win, Alt+Tab, Alt+Esc, Ctrl+Esc, PrtScn, …) to the REMOTE — not just in fullscreen. Default
                 // is 2 (fullscreen-only), which lets the LOCAL machine grab those combos in windowed mode even
@@ -489,6 +505,20 @@ namespace Mrdp.Session
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder s, int n);
 
+        // OnNetworkStatusChanged — raised on the UI thread (STA ActiveX) whenever the server's network
+        // auto-detect produces a new measurement. rtt is the session's own round trip in ms. The value is kept
+        // even while windowed (the half-disc only shows in fullscreen) so entering fullscreen shows it at once.
+        private void OnRdpNetworkStatus(object quality, object bandwidth, object rtt)
+        {
+            int ms;
+            try { ms = (int)Convert.ToInt64(rtt); } catch { return; }
+            if (ms < 0) return;
+            // Every event is logged (not just changes): the timestamps show how often the server re-measures.
+            Log.Line("network status: rtt=" + ms + "ms quality=" + quality + " bandwidth=" + bandwidth + "kbps");
+            _rttMs = ms;
+            if (_fsButton != null && !_fsButton.IsDisposed) _fsButton.SetLatency(ms);
+        }
+
         private void SessionForm_KeyDown(object sender, KeyEventArgs e)
         {
             if (e.KeyCode == Keys.F11) { ToggleFullscreen(); e.Handled = true; }
@@ -624,10 +654,10 @@ namespace Mrdp.Session
             }
             else
             {
-                // A small ▼ pill the user can park along the TOP edge or the RIGHT edge of the monitor.
-                // Background is transparent (magenta key), so only the triangle shows.
+                // A dark half-disc the user can park along the TOP edge or the RIGHT edge of the monitor (drawn
+                // by FsButtonPopup; the corners outside the half-disc are magenta-keyed transparent).
                 Rectangle scr = Screen.FromControl(this).Bounds;
-                int lng = (int)(34 * f), shrt = (int)(20 * f);   // pill long / short sides
+                int lng = (int)(56 * f), shrt = (int)(28 * f);   // half-disc diameter (along the edge) / depth; room for "200ms"
                 // When launched straight into fullscreen the caption width was never measured — fall back to a
                 // DPI-scaled default instead of the raw 46px (which would be too small on a 150%/175% display).
                 int capW = _capBtnMeasured ? _capBtnW : (int)(46 * f);
@@ -930,7 +960,7 @@ namespace Mrdp.Session
         // captured when the process started and never updates it on WM_DPICHANGED, so on a mixed-DPI desktop it
         // reports the PRIMARY monitor's scale. GetDpiForWindow is per-window and correct (and honestly returns
         // 96 in 100%拉伸 mode, where the process is DPI-virtualized and coordinates really are 96-dpi).
-        private float DpiScale()
+        internal float DpiScale()   // internal: FsButtonPopup sizes its latency text with the same scale as the disc
         {
             try { if (IsHandleCreated) { uint d = GetDpiForWindow(Handle); if (d >= 48) return d / 96f; } } catch { }
             return DeviceDpi / 96f;
@@ -1028,6 +1058,7 @@ namespace Mrdp.Session
                     ComEventsHelper.Remove(_rdp, IMsTscAxEvents, DISPID_OnConnected, _onConn);
                     ComEventsHelper.Remove(_rdp, IMsTscAxEvents, DISPID_OnDisconnected, _onDisc);
                     ComEventsHelper.Remove(_rdp, IMsTscAxEvents, DISPID_OnFatalError, _onFatal);
+                    if (_onNet != null) ComEventsHelper.Remove(_rdp, IMsTscAxEvents, DISPID_OnNetworkStatusChanged, _onNet);
                 }
             }
             catch { }

@@ -25,8 +25,42 @@ namespace Mrdp.Session
         private const int ClickMaxMs = 400;   // a press longer than this (with no movement) is a hold, not a click
         private int _dockEdge = -1;   // which edge it's parked on (from SessionForm): 0=top, 1=right, -1=auto/top
 
-        // SessionForm tells us the docked edge so the triangle can point the right way (down on top, left on right).
+        // SessionForm tells us the docked edge so the half-disc bulges the right way (down on top, left on right).
         public void SetDockEdge(int edge) { if (_dockEdge != edge) { _dockEdge = edge; Invalidate(); } }
+
+        // Latency readout inside the fullscreen half-disc: the session's own RTT, from the RDP control's
+        // OnNetworkStatusChanged (SessionForm). -1 = the server hasn't reported one (yet) → no text at all.
+        private int _latencyMs = -1;
+        // Sized in PIXELS from this window's own DPI (like the disc itself): a point-sized font follows the
+        // primary monitor's DPI, so on a lower-DPI secondary monitor the text would outgrow the disc.
+        private Font _latencyFont;
+        private float _latencyFontScale;
+        private Font LatencyFontFor(float f)
+        {
+            if (_latencyFont == null || _latencyFontScale != f)
+            {
+                if (_latencyFont != null) _latencyFont.Dispose();
+                _latencyFont = new Font("Segoe UI", 9.33f * f, FontStyle.Bold, GraphicsUnit.Pixel);   // = 7pt at 100%
+                _latencyFontScale = f;
+            }
+            return _latencyFont;
+        }
+
+        public void SetLatency(int ms)
+        {
+            if (ms == _latencyMs) return;
+            _latencyMs = ms;
+            SetTip(IsFullscreen);
+            if (IsFullscreen) Invalidate();
+        }
+
+        // ≤100ms green, ≤300ms amber, slower red.
+        private static Color LatencyColor(int ms)
+        {
+            if (ms <= 100) return Color.FromArgb(0x4A, 0xDE, 0x80);
+            if (ms <= 300) return Color.FromArgb(0xFA, 0xCC, 0x15);
+            return Color.FromArgb(0xF8, 0x71, 0x71);
+        }
 
         private const int WS_EX_NOACTIVATE = 0x08000000;
         private const int WS_EX_TOOLWINDOW = 0x00000080;
@@ -189,6 +223,35 @@ namespace Mrdp.Session
             return Color.FromArgb(r, gg, b);
         }
 
+        // "200ms" inside the half-disc. Top edge: one line, centred a little above the disc's middle (the disc is
+        // widest at the screen edge). Right edge: the disc is too narrow for "200ms" on one line, so the number and
+        // "ms" stack, centred a little left of middle. GDI text with the disc colour as its background, so the
+        // ClearType edges blend into the blue — never into the magenta key (which would leave a pink fringe).
+        private void DrawLatency(Graphics g, Rectangle c, Color back)
+        {
+            if (_latencyMs < 0) return;
+            // Same scale RepositionFsButton sized the disc with (true per-monitor DPI, not the frozen system DPI).
+            Font LatencyFont = LatencyFontFor(_owner != null && !_owner.IsDisposed ? _owner.DpiScale() : Dpi());
+            const TextFormatFlags tf = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
+            Color fore = LatencyColor(_latencyMs);
+            string num = Math.Min(_latencyMs, 999).ToString();   // capped at 3 digits so it always fits the disc
+            if (_dockEdge == 1)
+            {
+                Size n = TextRenderer.MeasureText(g, num, LatencyFont, Size.Empty, tf);
+                Size u = TextRenderer.MeasureText(g, "ms", LatencyFont, Size.Empty, tf);
+                int cx = c.Width * 9 / 16, top = (c.Height - n.Height - u.Height) / 2;
+                TextRenderer.DrawText(g, num, LatencyFont, new Point(cx - n.Width / 2, top), fore, back, tf);
+                TextRenderer.DrawText(g, "ms", LatencyFont, new Point(cx - u.Width / 2, top + n.Height), fore, back, tf);
+            }
+            else
+            {
+                string s = num + "ms";
+                Size z = TextRenderer.MeasureText(g, s, LatencyFont, Size.Empty, tf);
+                int cy = c.Height * 7 / 16;
+                TextRenderer.DrawText(g, s, LatencyFont, new Point((c.Width - z.Width) / 2, cy - z.Height / 2), fore, back, tf);
+            }
+        }
+
         // Switch glyph/tooltip; SessionForm sets Size + Location per mode in RepositionFsButton.
         public void ApplyState(bool fullscreen)
         {
@@ -207,7 +270,9 @@ namespace Mrdp.Session
         {
             string name = _owner != null ? _owner.Text : "";
             string prefix = string.IsNullOrEmpty(name) ? "" : name + "-";
-            _tip.SetToolTip(this, prefix + (fullscreen ? "退出无边框全屏" : "切换无边框全屏"));
+            string tip = prefix + (fullscreen ? "退出无边框全屏" : "切换无边框全屏");
+            if (fullscreen && _latencyMs >= 0) tip += "\n会话延迟 " + Math.Min(_latencyMs, 999) + " ms";
+            _tip.SetToolTip(this, tip);
         }
 
         protected override bool ShowWithoutActivation => true;   // never steal focus from the session
@@ -255,24 +320,23 @@ namespace Mrdp.Session
             }
             else
             {
-                // Fullscreen: transparent (magenta key) → only a white triangle shows. Bigger than before; it
-                // points DOWN when parked on the top edge and LEFT when parked on the right edge.
+                // Fullscreen: a plain DARK-BLUE HALF-DISC hanging off the screen edge (flat side flush with the
+                // edge). The old bare white ▼ vanished on white remote content (the 连接中 overlay, a white app
+                // maximized in the session); a deep blue (the theme accent's hue, darkened) reads on white AND
+                // black. Everything outside the half-disc is the magenta key → transparent and click-through.
+                // Antialiasing stays OFF: AA edges would blend into magenta and leave a pink fringe.
                 g.Clear(Color.Magenta);
-                using (var b = new SolidBrush(Color.White))
+                Color fill = _pressed ? Color.FromArgb(0x17, 0x3C, 0x8F)
+                           : _hover ? Color.FromArgb(0x2F, 0x62, 0xD6)
+                           : Color.FromArgb(0x1E, 0x4D, 0xB7);
+                using (var b = new SolidBrush(fill))
                 {
-                    if (_dockEdge == 1)   // right edge → point LEFT (◀)
-                    {
-                        int tw = (int)(10 * f), th = (int)(20 * f);
-                        int rx = cx + tw / 2, lx = rx - tw, ty = cy - th / 2, by = ty + th;
-                        g.FillPolygon(b, new[] { new Point(rx, ty), new Point(rx, by), new Point(lx, cy) });
-                    }
-                    else                  // top edge (or auto) → point DOWN (▼)
-                    {
-                        int tw = (int)(20 * f), th = (int)(10 * f);
-                        int lx = cx - tw / 2, rx = lx + tw, ty = cy - th / 2, by = ty + th;
-                        g.FillPolygon(b, new[] { new Point(lx, ty), new Point(rx, ty), new Point(cx, by) });
-                    }
+                    if (_dockEdge == 1)   // right edge: full ellipse centred on the right edge, draw its LEFT half
+                        g.FillPie(b, new Rectangle(0, 0, 2 * c.Width - 1, c.Height - 1), 90, 180);
+                    else                  // top edge (or auto): ellipse centred on the top edge, draw its LOWER half
+                        g.FillPie(b, new Rectangle(0, -c.Height, c.Width - 1, 2 * c.Height - 1), 0, 180);
                 }
+                DrawLatency(g, c, fill);
             }
         }
     }

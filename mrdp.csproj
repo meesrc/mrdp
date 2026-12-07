@@ -8,8 +8,11 @@
     <AssemblyName>mrdp</AssemblyName>
     <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
     <FileAlignment>512</FileAlignment>
-    <!-- sqlite3.dll and mstscax.dll are loaded in-process as x64 → the exe must be x64. -->
-    <PlatformTarget>x64</PlatformTarget>
+    <!-- AnyCPU: runs as x86 / x64 / ARM64 natively (ARM64 needs .NET Framework 4.8.1, else it runs as x64
+         under emulation). The in-process native libs follow: mstscax ships with Windows per architecture,
+         sqlite3 is embedded once per architecture and picked at runtime (NativeLibs.cs).
+         Prefer32Bit MUST stay false, or a 64-bit OS would run the exe as 32-bit. -->
+    <PlatformTarget>AnyCPU</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>icon.ico</ApplicationIcon>
@@ -73,8 +76,11 @@
 
   <ItemGroup>
     <None Include="app.manifest" />
-    <!-- Embedded into the exe and unpacked at startup (see NativeLibs.cs) → single-file portable. -->
-    <EmbeddedResource Include="lib\sqlite3.dll" />
+    <!-- Official SQLite builds (sqlite-dll-win-<arch>), gzip-compressed, embedded into the exe and the
+         matching one unpacked at startup (see NativeLibs.cs) → single-file portable on every architecture. -->
+    <EmbeddedResource Include="lib\x86\sqlite3.dll.gz" />
+    <EmbeddedResource Include="lib\x64\sqlite3.dll.gz" />
+    <EmbeddedResource Include="lib\arm64\sqlite3.dll.gz" />
   </ItemGroup>
 
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

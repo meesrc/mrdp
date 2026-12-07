@@ -4,7 +4,8 @@ using System.Text;
 
 namespace Mrdp.Store
 {
-    // Minimal direct P/Invoke over sqlite3.dll (the x64 build embedded in / shipped alongside the exe).
+    // Minimal direct P/Invoke over sqlite3.dll (the per-architecture build embedded in the exe, see NativeLibs).
+    // CallingConvention.Cdecl is load-bearing on x86: the official sqlite3.dll exports are cdecl.
     // A standard SQLite file driven by plain SQL — no managed ORM, no extra dependency.
     internal static class Sqlite
     {

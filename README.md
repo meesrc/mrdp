@@ -4,13 +4,14 @@
 客户端：卡片式启动器管理连接，每次连接开一个独立会话子进程承载 RDP 控件。**完全独立项目，无运行期外部依赖。**
 
 ## 技术栈（已落地）
-- **语言/UI**：C# + **.NET Framework 4.8** + WinForms（x64）。
+- **语言/UI**：C# + **.NET Framework 4.8** + WinForms，AnyCPU —— **同一个 exe 支持 x86 / x64 / ARM64**。
 - **RDP 引擎**：`MsTscAx` ActiveX（`mstscax.dll`），用 `AxHost` 子类 + **晚绑定（dynamic）** 托管，
   **不需要** 生成 AxInterop/Interop 程序集。见 `src/session/RdpAxHost.cs`、`SessionForm.cs`。
 - **加密**：`v2:` AES-256-GCM + PBKDF2-SHA256(600k) + DPAPI + `obf1$` 混淆。
   .NET 4.8 没有 `AesGcm`，用 **CNG BCrypt P/Invoke** 实现（`src/store/BCryptGcm.cs`）。
-- **存储**：SQLite，**直接 P/Invoke `sqlite3.dll`**。该 dll **内嵌进 exe**，启动时释放到
-  `%LOCALAPPDATA%\mrdp\native\` 并加载 → **单文件可移植，拷一个 exe 即可运行**（`src/NativeLibs.cs`）。
+- **存储**：SQLite，**直接 P/Invoke `sqlite3.dll`**。x86 / x64 / ARM64 三份官方 dll 压缩后**内嵌进 exe**，
+  启动时按当前进程架构释放到 `%LOCALAPPDATA%\mrdp\native\<架构>-<指纹>\` 并加载 →
+  **单文件可移植，拷一个 exe 即可运行**（`src/NativeLibs.cs`）。
 - **进程模型**：单 exe 双模式 —— `mrdp` 启动器；`mrdp --session …` 会话子进程，口令经私有环境变量
   `MRDP_SESSION_PASSWORD` 传入、读后即清（不走命令行）。
 
@@ -19,7 +20,7 @@
 mrdp/
 ├── README.md / CLAUDE.md / LICENSE
 ├── mrdp.sln / mrdp.csproj / app.manifest
-├── lib/sqlite3.dll                 # x64 原生库，编译时内嵌进 exe
+├── lib/{x86,x64,arm64}/sqlite3.dll.gz   # SQLite 官方 dll（gzip），编译时内嵌进 exe
 ├── Properties/AssemblyInfo.cs
 └── src/
     ├── Program.cs NativeLibs.cs Log.cs   # 入口 + --session 调度 + --selftest / 内嵌 dll 释放 / 日志
@@ -42,9 +43,10 @@ $fw = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319"
 [xml]$p = Get-Content mrdp.csproj
 $src  = $p.Project.ItemGroup.Compile | % { $_.Include }
 $refs = "mscorlib","System","System.Core","System.Drawing","System.Windows.Forms","System.Security","Microsoft.CSharp" | % { "/r:$fw\$_.dll" }
-& <toolset>\tasks\net472\csc.exe /nologo /noconfig /nostdlib+ /target:winexe /platform:x64 /optimize+ /deterministic `
+$res  = "x86","x64","arm64" | % { "/resource:lib\$_\sqlite3.dll.gz,Mrdp.lib.$_.sqlite3.dll.gz" }
+& <toolset>\tasks\net472\csc.exe /nologo /noconfig /nostdlib+ /target:winexe /platform:anycpu /optimize+ /deterministic `
     /define:TRACE /out:bin\Release\mrdp.exe /win32manifest:app.manifest /win32icon:icon.ico `
-    "/resource:lib\sqlite3.dll,Mrdp.lib.sqlite3.dll" @refs @src
+    @res @refs @src
 ```
 > 若装了 .NET Framework 4.8 Developer Pack，可删掉 csproj 里的 `FrameworkPathOverride` /
 > `TargetFrameworkRootPath` 两行，走标准引用程序集。
@@ -63,7 +65,8 @@ bin\Release\mrdp.exe --selftest   # 无界面：加密 + DB + 代理握手自检
 `v2:` 默认用可移植的混淆 DEK，所以**整个文件夹连 data 一起拷到别的机器，连接和密码照样能用**。
 
 目标机器的前置条件（基本都满足，无需安装）：
-- **64 位 Windows**（exe 是 x64）。
+- **x86（32 位）/ x64 / ARM64 Windows 均可**，同一个 exe，自动选用对应架构的 sqlite。
+  ARM64 上装有 .NET Framework **4.8.1**（Windows 11 22H2+ 自带）时原生运行，否则以 x64 仿真运行。
 - **.NET Framework 4.8 运行时** —— Windows 10 1903+ 与 Windows 11 **系统自带**；很老的系统才需要装一次。
 - RDP 控件 `mstscax.dll`、`bcrypt.dll` 等均为 Windows 自带，无需附带。
 
@@ -84,4 +87,5 @@ bin\Release\mrdp.exe --selftest   # 无界面：加密 + DB + 代理握手自检
 - 走代理时 NLA 的 SPN 变成 `TERMSRV/127.0.0.1`（Kerberos 退 NTLM），服务器重定向会绕过代理。
 
 ## 许可证
-[MIT](LICENSE)。`lib/sqlite3.dll` 为 SQLite 官方构建，SQLite 属公有领域（public domain）。
+[MIT](LICENSE)。`lib/*/sqlite3.dll.gz` 为 SQLite 3.54.1 官方构建（`sqlite-dll-win-{x86,x64,arm64}-3540100.zip`
+中的 `sqlite3.dll`，gzip 压缩），SQLite 属公有领域（public domain）。

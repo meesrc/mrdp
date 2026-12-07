@@ -8,10 +8,10 @@
 
 ## 技术栈
 
-- **语言/UI**：C# + **.NET Framework 4.8** + WinForms，**x64**（mstscax/sqlite 均为进程内 x64 原生库，故必须 x64）。
+- **语言/UI**：C# + **.NET Framework 4.8** + WinForms，**AnyCPU（x86 / x64 / ARM64 同一个 exe）**。进程内原生库：mstscax 由 Windows 按架构自带；sqlite 三种架构各内嵌一份、运行时按进程架构选。`Prefer32Bit` 必须保持 false。
 - **RDP 引擎**：`MsTscAx` ActiveX（`mstscax.dll`，Windows 自带）。用 `AxHost` 子类 + **晚绑定（`dynamic`）** 托管，**不生成** AxInterop/Interop 程序集（`src/session/RdpAxHost.cs`）。
 - **加密**：`v2:` AES-256-GCM + PBKDF2-SHA256(600k) + DPAPI + `obf1$` 混淆。.NET 4.8 无 `AesGcm`，用 **CNG BCrypt P/Invoke** 实现（`src/store/BCryptGcm.cs`）。
-- **存储**：SQLite，**直接 P/Invoke `sqlite3.dll`**（`src/store/Sqlite.cs`）。该 dll **内嵌进 exe**，启动时释放到 `%LOCALAPPDATA%\mrdp\native\` 并 `LoadLibrary` → **单文件可移植**（`src/NativeLibs.cs`）。
+- **存储**：SQLite，**直接 P/Invoke `sqlite3.dll`**（`src/store/Sqlite.cs`）。x86/x64/arm64 三份官方 dll 以 gzip **内嵌进 exe**，启动时按进程架构释放到 `%LOCALAPPDATA%\mrdp\native\<arch>-<内容指纹>\sqlite3.dll` 并 `LoadLibrary`（文件名必须是 sqlite3.dll，DllImport 按模块名绑定） → **单文件可移植**（`src/NativeLibs.cs`）。
 - **进程模型**：单 exe 双模式。`mrdp` = 启动器；`mrdp --session …` = 会话子进程。口令经私有环境变量 `MRDP_SESSION_PASSWORD` 传入、读后即清，**不走命令行**。
 
 ## 目录结构
@@ -20,7 +20,7 @@
 mrdp/
 ├── CLAUDE.md / README.md / LICENSE
 ├── mrdp.sln / mrdp.csproj / app.manifest  (PerMonitorV2 DPI 清单)
-├── lib/sqlite3.dll                         # x64 原生库，内嵌进 exe
+├── lib/{x86,x64,arm64}/sqlite3.dll.gz      # SQLite 3.54.1 官方 dll（gzip），内嵌进 exe
 ├── icon.ico / Properties/AssemblyInfo.cs
 └── src/
     ├── Program.cs        # 入口：--session 调度 / --selftest / 解锁门 / 启动器
@@ -54,7 +54,7 @@ mrdp/
 ```powershell
 # 构建（本机只有 .NET FW 4.8 运行时、无开发包 → csproj 用 FrameworkPathOverride 指向运行时程序集）
 $msb = "C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe"
-& $msb mrdp.sln /p:Configuration=Release      # 产物：bin\Release\mrdp.exe（+ sqlite3.dll，但已内嵌可不带）
+& $msb mrdp.sln /p:Configuration=Release      # 产物：bin\Release\mrdp.exe（sqlite3 已内嵌）。无 VS 时的直接 csc 编译命令见 README
 
 bin\Release\mrdp.exe              # 启动器
 bin\Release\mrdp.exe --selftest   # 无界面加密+DB 自检，期望输出「ALL SELFTESTS PASSED」(40 项)

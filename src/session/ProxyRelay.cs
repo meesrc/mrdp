@@ -14,7 +14,7 @@ namespace Mrdp.Session
     // opens it dials the proxy, performs the CONNECT handshake to the real host:port, and then pumps bytes both
     // ways. The session form points Server/RDPPort at the loopback listener instead of the real host.
     //
-    // Two consequences worth knowing (both documented in 避坑.md):
+    // Two consequences worth knowing:
     //  * The control now believes the server is "127.0.0.1", so the CredSSP/NLA SPN it builds is
     //    TERMSRV/127.0.0.1. Kerberos can't match that and SSPI falls back to NTLM, which works unless the
     //    server enables SPN target-name validation (off by default). A Kerberos-only server will refuse.

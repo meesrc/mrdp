@@ -18,7 +18,7 @@
 
 ```
 mrdp/
-├── CLAUDE.md / README.md / 设计文档.md / 避坑.md
+├── CLAUDE.md / README.md / LICENSE
 ├── mrdp.sln / mrdp.csproj / app.manifest  (PerMonitorV2 DPI 清单)
 ├── lib/sqlite3.dll                         # x64 原生库，内嵌进 exe
 ├── icon.ico / Properties/AssemblyInfo.cs
@@ -72,20 +72,18 @@ bin\Release\mrdp.exe --selftest   # 无界面加密+DB 自检，期望输出「A
 - **字段加密**：连接表里 `name/host/username/password/domain/precmd` 以 `v2:`（AES-256-GCM）存储；`ConnectionRecord` 在内存中始终是明文。`proxies` 表同理：`name/host/username/password` 加密，`kind/port` 是明文整数。
 - **代理**：`proxies` 表 + `app_meta` 里的 `proxy_global_enabled` / `proxy_global_id`（全局默认代理）。连接表用 `proxy_enabled` / `proxy_id` 引用；删代理会连带清掉引用它的连接和全局默认。
   - **生效顺序**：连接自己勾选的代理 > 全局默认代理 > 直连。启动器（唯一开库的进程）在 `Db.ResolveProxy` 里定好，再经 `--proxy/--proxyhost/--proxyport/--proxyuser` + env `MRDP_PROXY_PASSWORD` 交给会话子进程。
-  - **转发实现**：`ProxyRelay` 在会话子进程里起本地回环监听，控件连 `127.0.0.1:<临时端口>`，中转去和代理做 SOCKS5 / HTTP CONNECT 握手。**副作用（NLA 的 SPN 变成 `TERMSRV/127.0.0.1`、Kerberos 退 NTLM、服务器重定向会绕过代理）见 `避坑.md` #26。**
+  - **转发实现**：`ProxyRelay` 在会话子进程里起本地回环监听，控件连 `127.0.0.1:<临时端口>`，中转去和代理做 SOCKS5 / HTTP CONNECT 握手。**副作用：NLA 的 SPN 变成 `TERMSRV/127.0.0.1`、Kerberos 退 NTLM、服务器重定向会绕过代理。**
 - **启动密码**：启用 = 把同一个 DEK 改用密码包裹（DEK 不变，旧密文仍可解），并删除两份无密码 DEK 副本。`Program.cs` 在打开启动器前弹解锁门。
 
 ## 约定与注意
 
-- **DPI**：全程**手动**按 `GetDpiForWindow` 缩放，`AutoScaleMode.None`，**不加 app.config**（保持单文件）。详见 `避坑.md` 与项目 memory。**切勿** 同时开 AutoScale，会双重缩放。
+- **DPI**：全程**手动**按 `GetDpiForWindow` 缩放，`AutoScaleMode.None`，**不加 app.config**（保持单文件）。**切勿** 同时开 AutoScale，会双重缩放。
 - **日志**：`Log.Enabled` 默认 **false**，`Log.Line` 是 no-op。通过设置里「启用日志」开关（`app_meta.log_enabled`）开启；启动器开了才会给会话子进程加 `--log`。排查问题前先开开关再连接。
 - **会话子进程不开库**：所有数据经 `--session` 命令行 + `MRDP_SESSION_PASSWORD` env 传入；只有启动器进程碰 SQLite。
 - **命令行拼接**：派生会话进程时字符串参数必须用 `LauncherForm.Q()`（按 CommandLineToArgvW 规则转义，正确处理结尾反斜杠/引号），不要用朴素的 `\"…\"` 包裹。
-- **`IMsRdpExtendedSettings` 必须按 DISPID 调用**，按名调用会静默失败 —— 这是最容易踩的坑，详见 `避坑.md`。
+- **`IMsRdpExtendedSettings` 必须按 DISPID 调用**，按名调用会静默失败 —— 这是最容易踩的坑。
 
 ## 现状
 
 - 加密/DB 全链路自检通过；已用真实 RDP 服务器验证过上屏、键鼠、全屏(F11)、分辨率自适应。
 - 证书校验/TOFU **未实现**：`AuthenticationLevel=0`，不校验服务器证书。ActiveX 控件不暴露证书回调，要做 TOFU 需启动器在派生会话前自行预连接 TLS 探测拿指纹。相关字段/接口已从代码中清除。
-
-—— 更深的「为什么这么写 / 别踩」见 **`避坑.md`**。

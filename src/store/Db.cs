@@ -488,7 +488,7 @@ namespace Mrdp.Store
             // secure_delete only zeroes the bytes freed by THIS delete; a no-password DEK freed by earlier
             // churn could still sit in a stale freed page. VACUUM rewrites the file and drops them. Must run
             // outside a transaction. It can fail (e.g. SQLITE_BUSY held by a second instance) — that leaves
-            // exactly the residue 避坑.md #15b exists to clear, so retry once, then surface a warning via
+            // exactly the residue this VACUUM exists to clear, so retry once, then surface a warning via
             // `err` while still returning true (the password itself IS committed at this point).
             if (!Sqlite.Exec(_conn, "VACUUM;") && !Sqlite.Exec(_conn, "VACUUM;"))
                 err = "启动密码已启用，但清理数据库文件残留失败（可能有其它 mrdp 实例正占用数据库）。\n"

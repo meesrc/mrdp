@@ -150,7 +150,7 @@ namespace Mrdp.Session
             Log.Line("resolved server=" + server + " port=" + realPort);
 
             // 代理转发：起一个本地回环中转端口，把控件指过去。真实主机名一步都不在本地解析 —— 交给代理去解
-            // （否则一个「只有代理能看见」的内网名根本连不上）。副作用见 ProxyRelay 的注释与 避坑.md #16：
+            // （否则一个「只有代理能看见」的内网名根本连不上）。副作用见 ProxyRelay 的注释：
             // 控件此后认为服务器是 127.0.0.1，NLA 的 SPN 变成 TERMSRV/127.0.0.1，Kerberos 会退到 NTLM。
             if (_args.UseProxy)
             {
@@ -227,7 +227,7 @@ namespace Mrdp.Session
             //   existing session created by a client at a DIFFERENT scale (e.g. a 2.8K/180 laptop's session
             //   reopened from a 2K/125 desktop). The pre-connect push never drove the first frame anyway —
             //   the post-connect UpdateSessionDisplaySettings is what actually applies the scale — so
-            //   dropping it loses nothing and removes the crash trigger. (2026-07-18, see 避坑.md #1b.)
+            //   dropping it loses nothing and removes the crash trigger. (2026-07-18.)
             // 100%拉伸 (1): the whole PROCESS runs DPI-unaware (compat shim from the launcher + thread fallback
             // in Program.cs), so GetDpiForWindow reports 96 here — the scale push naturally no-ops, the remote
             // stays 100%, every size below is a virtual (÷scale) pixel size, and DWM stretches the window back
@@ -334,7 +334,7 @@ namespace Mrdp.Session
         {
             // Deliberately does NOT set _everConnected: Poll_Tick owns that flag, and its two-tick sequence
             // (tick 1 notices Connected=1, tick 2 pushes the display settings) is what keeps the first
-            // UpdateSessionDisplaySettings a safe distance after the connect (避坑.md #2). Setting it here
+            // UpdateSessionDisplaySettings a safe distance after the connect. Setting it here
             // would let a poll tick landing milliseconds later push while the control isn't ready.
             Log.Line("OnConnected");
             if (IsHandleCreated) BeginInvoke((Action)(() =>

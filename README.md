@@ -2,7 +2,6 @@
 
 基于 **微软 MsRdpClient ActiveX** 控件（`mstscax.dll`，Windows 自带）做的 Windows 轻量 RDP 连接管理器 +
 客户端：卡片式启动器管理连接，每次连接开一个独立会话子进程承载 RDP 控件。**完全独立项目，无运行期外部依赖。**
-设计依据见 [设计文档.md](设计文档.md)，踩坑记录见 [避坑.md](避坑.md)。
 
 ## 技术栈（已落地）
 - **语言/UI**：C# + **.NET Framework 4.8** + WinForms（x64）。
@@ -18,7 +17,7 @@
 ## 目录
 ```
 mrdp/
-├── README.md / 设计文档.md / 避坑.md / CLAUDE.md
+├── README.md / CLAUDE.md / LICENSE
 ├── mrdp.sln / mrdp.csproj / app.manifest
 ├── lib/sqlite3.dll                 # x64 原生库，编译时内嵌进 exe
 ├── Properties/AssemblyInfo.cs
@@ -82,7 +81,7 @@ bin\Release\mrdp.exe --selftest   # 无界面：加密 + DB + 代理握手自检
 ## 已知限制 ⚠️
 - **不校验服务器证书**：`AuthenticationLevel=0`。ActiveX 控件不暴露证书回调，要做 TOFU 需启动器在派生会话前
   自行预连接 TLS 探测拿指纹（暂未做）。在不可信网络上存在中间人风险。
-- 走代理时 NLA 的 SPN 变成 `TERMSRV/127.0.0.1`（Kerberos 退 NTLM），服务器重定向会绕过代理，见 `避坑.md` #26。
+- 走代理时 NLA 的 SPN 变成 `TERMSRV/127.0.0.1`（Kerberos 退 NTLM），服务器重定向会绕过代理。
 
 ## 许可证
 [MIT](LICENSE)。`lib/sqlite3.dll` 为 SQLite 官方构建，SQLite 属公有领域（public domain）。
